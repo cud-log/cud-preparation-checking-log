@@ -1,0 +1,53 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Scanner speed test</title>
+<style>*{box-sizing:border-box}body{font:17px/1.4 system-ui,sans-serif;margin:0 auto;max-width:480px;padding:16px;color:#111}h1{font-size:22px;margin:0 0 6px}p{margin:0 0 12px}#cam{position:relative;background:#000;border-radius:8px;aspect-ratio:1;overflow:hidden}video{width:100%;height:100%;object-fit:cover;display:block}#cam i{position:absolute;inset:25%;border:3px solid #fff;border-radius:6px}button{width:100%;min-height:56px;margin:12px 0;font:600 18px system-ui;border:0;border-radius:8px;background:#111;color:#fff}button:disabled{background:#767676}#msg{font-size:19px;font-weight:600;min-height:54px}td,th{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid #ccc}</style></head><body>
+<h1>Scanner speed test</h1><p>Test page only. Nothing is counted or saved.</p>
+<div id="cam"><video id="v" playsinline muted></video><i></i></div><button id="go" disabled>Loading</button><div id="msg" role="status"></div><div id="out"></div><canvas id="c" hidden></canvas><canvas id="d" hidden></canvas>
+<script>
+const $=i=>document.getElementById(i),J='https://cdn.jsdelivr.net/npm/',W=J+'zxing-wasm@3.1.7/dist/',N=10,MAX=15000,ZOOM=1.6;
+const js=u=>new Promise((y,n)=>{const s=document.createElement('script');s.src=u;s.onload=y;s.onerror=()=>n(new Error('Could not load the reader'));document.head.append(s)});
+const wait=t=>new Promise(r=>setTimeout(r,t));
+let rd=null,wr=null,old=null,on=false,done=[];
+function grab(cv,src,w,h,s,out){cv.width=cv.height=out;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(src,(w-s)/2,(h-s)/2,s,s,0,0,out,out);return x}
+function readOld(src,w,h,q){
+ if(!old){old=new ZXing.MultiFormatReader();old.setHints(new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.DATA_MATRIX]],[ZXing.DecodeHintType.TRY_HARDER,true]]))}
+ const s=Math.min(w,h)*q;grab($('c'),src,w,h,s,Math.min(480,Math.round(s)));
+ try{return old.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource($('c'))))).getText()}catch{return null}}
+async function readNew(src,w,h){
+ const s=Math.min(w,h)/ZOOM,o=Math.min(720,Math.round(s)),x=grab($('d'),src,w,h,s,o);
+ const r=await rd.readBarcodes(x.getImageData(0,0,o,o),{formats:['DataMatrix'],tryHarder:true,maxNumberOfSymbols:1});
+ return r.length&&r[0].text||null}
+async function one(kind){
+ const v=$('v'),t0=performance.now();v.style.transform=kind==='New'?'scale('+ZOOM+')':'';let k=0;
+ while(performance.now()-t0<MAX){
+  const a=performance.now(),t=v.readyState<2?null:kind==='Old'?readOld(v,v.videoWidth,v.videoHeight,[.5,.35,.22][k++%3]):await readNew(v,v.videoWidth,v.videoHeight);
+  if(t)return performance.now()-t0;
+  await wait(kind==='Old'?Math.max(5,150-(performance.now()-a)):5)}
+ return null}
+function show(){
+ const f=k=>{const a=done.filter(x=>x.k===k),g=a.filter(x=>x.t!=null).map(x=>x.t/1000).sort((p,q)=>p-q);return'<tr><td>'+k+'</td><td>'+(g.length?(g.reduce((p,q)=>p+q)/g.length).toFixed(1)+' s':'-')+'</td><td>'+(g.length?g[g.length-1].toFixed(1)+' s':'-')+'</td><td>'+g.length+' of '+a.length+'</td></tr>'};
+ $('out').innerHTML='<table><tr><th>Scanner</th><th>Average</th><th>Slowest</th><th>Read</th></tr>'+f('Old')+f('New')+'</table>'}
+const kindOf=n=>(n%4===0||n%4===3)?'Old':'New';
+function label(){const n=done.length;$('go').disabled=false;$('go').textContent=n>=N?'Start again':'Scan '+(n+1)+' of '+N;
+ if(n<N)$('msg').textContent=n%2?'Same label again.':'Hold a label ready, then press the button.'}
+$('go').onclick=async()=>{if(on)return;on=true;$('go').disabled=true;
+ try{if(!$('v').srcObject){$('v').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});await $('v').play()}
+  if(done.length>=N){done=[];$('out').innerHTML=''}
+  const k=kindOf(done.length);$('msg').textContent='Point the camera at the code';$('go').textContent='Scanning';const t=await one(k);done.push({k,t});label();
+  $('msg').textContent=(t==null?'Not read in 15 seconds. ':'Read in '+(t/1000).toFixed(1)+' seconds. ')+(done.length<N?$('msg').textContent:'Finished. Take a screenshot of the table.');
+  if(done.length>=N)show()
+ }catch(e){$('go').disabled=false;$('msg').textContent='Camera did not start ('+e.name+').'}on=false};
+async function self(){
+ const L=[],cv=document.createElement('canvas');cv.width=1920;cv.height=1080;const x=cv.getContext('2d');
+ let z=7;const R=()=>(z=(z*16807)%2147483647)/2147483647,ro=[],rn=[];let ao=0,an=0,bad=0;
+ for(let i=0;i<60;i++){
+  const txt='T'+String(100000000+Math.floor(R()*899999999)),b=await wr.writeBarcode(txt,{format:'DataMatrix',scale:10});if(!b.image)throw new Error(b.error);
+  const im=await createImageBitmap(b.image),sz=90+R()*170,bl=R()*2.2,an_=(R()-.5)*(i%3?.7:3);
+  x.filter='none';x.fillStyle='#ddd';x.fillRect(0,0,1920,1080);x.fillStyle='#222';x.font='26px sans-serif';x.save();x.translate(960+(R()-.5)*160,540+(R()-.5)*160);x.rotate(an_);x.filter='blur('+bl+'px)';x.fillStyle='#fff';x.fillRect(-330,-170,660,340);x.fillStyle='#222';for(let j=0;j<6;j++)x.fillText('SAMPLE TEXT '+j,-310,-130+j*50);x.drawImage(im,-sz/2,-sz/2,sz,sz);x.restore();
+  let hit=0;for(let k=0;k<3;k++){const a=performance.now(),t=readOld(cv,1920,1080,[.5,.35,.22][k]);ao+=performance.now()-a;if(t===txt){hit++}else if(t)bad++}ro.push(hit);
+  const a=performance.now(),t=await readNew(cv,1920,1080);an+=performance.now()-a;if(t&&t!==txt)bad++;rn.push(t===txt?1:0)}
+ $('msg').textContent='SELF '+JSON.stringify({images:60,oldRead:ro.filter(Boolean).length,oldTries:ro.reduce((a,b)=>a+b)+'/180',oldMs:+(ao/180).toFixed(1),newRead:rn.reduce((a,b)=>a+b),newMs:+(an/60).toFixed(1),wrong:bad})}
+(async()=>{try{
+ const t=location.search==='?self';if(t){await js(W+'iife/writer/index.js');wr=window.ZXingWASM;await wr.prepareZXingModule({overrides:{locateFile:f=>W+'writer/'+f},fireImmediately:true})}
+ await Promise.all([js(J+'@zxing/library@0.21.3/umd/index.min.js'),js(W+'iife/reader/index.js')]);rd=window.ZXingWASM;await rd.prepareZXingModule({overrides:{locateFile:f=>W+'reader/'+f},fireImmediately:true});label();if(t)await self()
+}catch(e){$('msg').textContent='Could not load: '+e.message}})();
+</script></body></html>
